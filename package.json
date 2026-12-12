@@ -1,0 +1,23 @@
+{
+  "name": "proyecto-m3-anime-chat",
+  "version": "1.0.0",
+  "description": "SPA responsive para chatear con personajes de anime usando Google Gemini AI y Vercel Serverless Functions.",
+  "main": "app.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "dev:local": "node server.js",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@google/genai": "^2.10.0"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1",
+    "vitest": "^4.1.9"
+  }
+}

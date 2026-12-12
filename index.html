@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="SPA responsive para conversar con personajes icónicos del anime usando Google Gemini AI y Vercel Functions."
+    />
+    <title>Anime Multiverse Chat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-backdrop" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <nav class="navbar" aria-label="Navegación principal">
+        <a class="brand" href="/home" data-href="/home">
+          <span class="brand__mark" aria-hidden="true">⚡</span>
+          <span class="brand__text">Anime<span>Chat</span></span>
+        </a>
+
+        <div class="nav-links" id="nav-desktop-links">
+          <a class="nav-link" href="/home" data-href="/home">Inicio</a>
+          <a class="nav-link" href="/chat" data-href="/chat">Chat</a>
+          <a class="nav-link" href="/about" data-href="/about">Acerca de</a>
+        </div>
+
+        <div class="nav-actions">
+          <button
+            id="theme-toggle"
+            class="icon-btn"
+            type="button"
+            aria-label="Cambiar entre modo oscuro y claro"
+            title="Cambiar tema"
+          >
+            ☀️
+          </button>
+
+          <div class="nav-menu">
+            <button
+              id="nav-menu-btn"
+              class="icon-btn"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="nav-menu-panel"
+              aria-label="Abrir menú"
+            >
+              ☰
+            </button>
+            <div id="nav-menu-panel" class="nav-menu__panel" hidden>
+              <a class="nav-link" href="/home" data-href="/home">Inicio</a>
+              <a class="nav-link" href="/chat" data-href="/chat">Chat</a>
+              <a class="nav-link" href="/about" data-href="/about">Acerca de</a>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main id="app" class="app-container" tabindex="-1"></main>
+
+    <footer class="site-footer">
+      <p>
+        Proyecto Integrador M3 · Soy Henry · Impulsado por Google Gemini AI 
+      </p>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
