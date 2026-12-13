@@ -15,7 +15,7 @@ vi.mock('@google/genai', () => ({
 }));
 
 import handler from '../api/functions.js';
-import { CHARACTERS, getCharacterById } from '../characters.js';
+import { CHARACTERS, getCharacterById } from '../js/characters.js';
 import {
   clearHistory,
   getActiveCharacterId,
@@ -23,7 +23,7 @@ import {
   initChat,
   sendToAI,
   setActiveCharacter
-} from '../chat.js';
+} from '../js/chat.js';
 
 function createMockRes() {
   return {

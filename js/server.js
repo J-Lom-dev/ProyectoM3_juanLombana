@@ -2,9 +2,10 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import handler from './api/functions.js';
+import handler from '../api/functions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
 
 const MIME_TYPES = {
@@ -21,7 +22,7 @@ const MIME_TYPES = {
 
 async function loadEnvFile() {
   try {
-    const raw = await readFile(path.join(__dirname, '.env'), 'utf8');
+    const raw = await readFile(path.join(ROOT_DIR, '.env'), 'utf8');
     for (const line of raw.split('\n')) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
@@ -105,12 +106,12 @@ const server = http.createServer(async (req, res) => {
 
   const decodedPath = decodeURIComponent(urlPath);
   const candidatePath = path.join(
-    __dirname,
+    ROOT_DIR,
     decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '')
   );
 
   // Evitar acceso fuera de la carpeta del proyecto
-  if (!candidatePath.startsWith(__dirname)) {
+  if (!candidatePath.startsWith(ROOT_DIR)) {
     res.statusCode = 403;
     res.end('Acceso denegado');
     return;
@@ -129,7 +130,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const html = await readFile(path.join(__dirname, 'index.html'));
+    const html = await readFile(path.join(ROOT_DIR, 'index.html'));
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.end(html);
   } catch {

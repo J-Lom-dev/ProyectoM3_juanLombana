@@ -10,7 +10,7 @@ import {
   normalizeRoute,
   parseAIResponse,
   sanitizeMessages
-} from '../utils.js';
+} from '../js/utils.js';
 
 describe('utils.js — validación, parseo de IA, routing y transformaciones', () => {
   it('isValidMessage valida mensajes vacíos, nulos, válidos y límite de 500 caracteres', () => {

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { buildGeminiContents, isValidMessage } from '../utils.js';
+import { buildGeminiContents, isValidMessage } from '../js/utils.js';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_HISTORY_MESSAGES = 30;
