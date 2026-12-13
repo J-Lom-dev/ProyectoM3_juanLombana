@@ -1,8 +1,20 @@
 import { CHARACTERS, getCharacterById } from './characters.js';
-
-const VALID_ROUTES = ['/home', '/chat', '/about'];
-const MAX_MESSAGE_LENGTH = 500;
-const THEME_STORAGE_KEY = 'anime_chat_theme_v1';
+import {
+  clearHistory,
+  getActiveCharacterId,
+  handleSendMessage,
+  hasStoredHistory,
+  initChat,
+  isChatSending,
+  renderExistingMessages,
+  setActiveCharacter
+} from './chat.js';
+import {
+  MAX_MESSAGE_LENGTH,
+  THEME_STORAGE_KEY,
+  escapeHtml,
+  normalizePath
+} from './utils.js';
 
 const routes = {
   '/': renderHome,
@@ -11,44 +23,8 @@ const routes = {
   '/about': renderAbout
 };
 
-let activeCharacterId = CHARACTERS[0]?.id || 'goku';
-const sessionMessages = {};
 let toastTimeoutId = null;
 
-function escapeHtml(text) {
-  if (typeof text !== 'string') return '';
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function normalizePath(path) {
-  if (typeof path !== 'string' || path.trim() === '') {
-    return '/';
-  }
-  const clean = path.split('?')[0].split('#')[0];
-  if (clean.length > 1 && clean.endsWith('/')) {
-    return clean.slice(0, -1);
-  }
-  return clean || '/';
-}
-
-function formatTime(timestamp) {
-  const date = timestamp ? new Date(timestamp) : new Date();
-  if (Number.isNaN(date.getTime())) return '--:--';
-  return date.toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-function buildSimulatedReply(character, userText) {
-  const snippet = userText.length > 60 ? `${userText.slice(0, 57)}...` : userText;
-  return `${character.catchphrase} (Respuesta simulada a: "${snippet}")`;
-}
 
 export function showToast(message) {
   const toast = document.getElementById('toast');
@@ -125,7 +101,7 @@ function setupThemeToggle() {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, normalized);
     } catch {
-      // Ignorar errores de almacenamiento bloqueado
+ 
     }
     if (announce) {
       showToast(normalized === 'dark' ? 'Modo oscuro activado' : 'Modo claro activado');
@@ -192,15 +168,22 @@ function setupNavMenu() {
   });
 }
 
+
 export function renderHome() {
   const app = document.getElementById('app');
   if (!app) return;
 
-  const cardsHtml = CHARACTERS.map((char) => `
+  const cardsHtml = CHARACTERS.map((char) => {
+    const savedBadge = hasStoredHistory(char.id)
+      ? '<span class="character-card__history-pill">💾 Historial</span>'
+      : '';
+
+    return `
       <article class="character-card" style="--card-accent: ${char.accent};">
         <div class="character-card__media">
           <img src="${char.avatar}" alt="${escapeHtml(char.name)}" loading="lazy" />
           <span class="character-card__universe">${escapeHtml(char.universe)}</span>
+          ${savedBadge}
         </div>
         <div class="character-card__body">
           <h3 class="character-card__name">${escapeHtml(char.name)}</h3>
@@ -216,13 +199,14 @@ export function renderHome() {
           </button>
         </div>
       </article>
-    `).join('');
+    `;
+  }).join('');
 
   app.innerHTML = `
     <section aria-labelledby="gallery-title">
       <div class="section-header">
         <h2 id="gallery-title">Galería de personajes</h2>
-        <p>Selecciona un personaje para iniciar una conversación simulada en pantalla.</p>
+        <p>Selecciona un personaje para abrir una conversación o retomar tu historial guardado.</p>
       </div>
       <div class="character-grid">
         ${cardsHtml}
@@ -233,8 +217,7 @@ export function renderHome() {
   app.querySelectorAll('[data-start-chat]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const charId = btn.getAttribute('data-start-chat');
-      const selected = getCharacterById(charId, { fallback: true });
-      activeCharacterId = selected ? selected.id : activeCharacterId;
+      setActiveCharacter(charId);
       navigateTo('/chat');
     });
   });
@@ -261,52 +244,19 @@ function createEmptyStateElement(character) {
   return wrapper;
 }
 
-function appendSimulatedBubble(container, character, role, content, timestamp) {
-  const normalizedRole = role === 'user' ? 'user' : 'model';
-  const messageEl = document.createElement('article');
-  messageEl.className = `message message--${normalizedRole}`;
-
-  if (normalizedRole === 'model' && character) {
-    const avatarEl = document.createElement('img');
-    avatarEl.className = 'message__avatar';
-    avatarEl.src = character.avatar;
-    avatarEl.alt = character.name;
-    messageEl.appendChild(avatarEl);
-  }
-
-  const bubbleEl = document.createElement('div');
-  bubbleEl.className = 'message__bubble';
-
-  const textEl = document.createElement('p');
-  textEl.className = 'message__text';
-  textEl.textContent = content;
-  bubbleEl.appendChild(textEl);
-
-  const footerEl = document.createElement('div');
-  footerEl.className = 'message__footer';
-
-  const timeEl = document.createElement('span');
-  timeEl.textContent = formatTime(timestamp);
-  footerEl.appendChild(timeEl);
-
-  bubbleEl.appendChild(footerEl);
-  messageEl.appendChild(bubbleEl);
-  container.appendChild(messageEl);
-  container.scrollTop = container.scrollHeight;
-}
 
 export function renderChat() {
   const app = document.getElementById('app');
   if (!app) return;
 
-  const character = getCharacterById(activeCharacterId, { fallback: true });
-  if (!sessionMessages[character.id]) {
-    sessionMessages[character.id] = [];
-  }
-  const currentMessages = sessionMessages[character.id];
+  const character = getCharacterById(getActiveCharacterId(), { fallback: true });
+  const initialHasHistory = hasStoredHistory(character.id);
 
   const switcherHtml = CHARACTERS.map((char) => {
     const activeClass = char.id === character.id ? 'is-active' : '';
+    const dot = hasStoredHistory(char.id)
+      ? '<span class="switcher-pill__dot" title="Tiene historial guardado"></span>'
+      : '';
     return `
       <button
         type="button"
@@ -316,6 +266,7 @@ export function renderChat() {
       >
         <img src="${char.avatar}" alt="${escapeHtml(char.name)}" />
         <span>${escapeHtml(char.name)}</span>
+        ${dot}
       </button>
     `;
   }).join('');
@@ -335,7 +286,10 @@ export function renderChat() {
               <div class="chat-header__meta">
                 <span>${escapeHtml(character.universe)}</span>
                 <span>·</span>
-                <span id="chat-status-badge" class="status-badge">Modo demo</span>
+                <span id="chat-status-badge" class="status-badge">En línea</span>
+                <span id="chat-history-badge" class="history-badge" title="Guardado en localStorage" style="display: ${
+                  initialHasHistory ? 'inline-block' : 'none'
+                };">💾 Historial guardado</span>
               </div>
             </div>
           </div>
@@ -344,13 +298,15 @@ export function renderChat() {
             type="button"
             id="clear-history-btn"
             class="btn btn--danger-ghost"
-            ${currentMessages.length > 0 ? '' : 'disabled'}
+            ${initialHasHistory ? '' : 'disabled'}
           >
-            🗑️ Limpiar chat
+            🗑️ Borrar historial
           </button>
         </header>
 
         <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"></div>
+
+        <div id="chat-error-container" class="chat-error" role="alert" style="display: none;"></div>
 
         <form id="chat-form" class="chat-composer">
           <textarea
@@ -374,73 +330,114 @@ export function renderChat() {
   `;
 
   const messagesEl = document.getElementById('chat-messages');
+  const statusBadgeEl = document.getElementById('chat-status-badge');
+  const historyBadgeEl = document.getElementById('chat-history-badge');
   const clearBtn = document.getElementById('clear-history-btn');
+  const errorContainerEl = document.getElementById('chat-error-container');
   const formEl = document.getElementById('chat-form');
   const inputEl = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('chat-send-btn');
+
+  let lastFailedPrompt = '';
+
+  function syncChatUI({ isSending, hasHistory }) {
+    if (statusBadgeEl) {
+      statusBadgeEl.textContent = isSending ? 'Escribiendo...' : 'En línea';
+      statusBadgeEl.classList.toggle('is-typing', isSending);
+    }
+    if (historyBadgeEl) {
+      historyBadgeEl.style.display = hasHistory ? 'inline-block' : 'none';
+    }
+    if (clearBtn) {
+      clearBtn.disabled = !hasHistory || isSending;
+    }
+    if (inputEl) {
+      inputEl.disabled = isSending;
+    }
+    if (sendBtn) {
+      sendBtn.disabled = isSending;
+    }
+  }
+
+  function showChatError(errorMessage, failedText = '') {
+    lastFailedPrompt = failedText;
+    if (!errorMessage) {
+      errorContainerEl.style.display = 'none';
+      errorContainerEl.innerHTML = '';
+      return;
+    }
+
+    errorContainerEl.style.display = 'flex';
+    errorContainerEl.innerHTML = `
+      <span>⚠️ ${escapeHtml(errorMessage)}</span>
+      ${
+        failedText
+          ? '<button type="button" id="retry-btn" class="btn btn--secondary">Reintentar</button>'
+          : ''
+      }
+    `;
+
+    const retryBtn = document.getElementById('retry-btn');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => {
+        if (lastFailedPrompt) {
+          submitText(lastFailedPrompt);
+        }
+      });
+    }
+
+    if (!hasStoredHistory(character.id) && messagesEl.children.length === 0) {
+      mountEmptyState();
+    }
+    if (failedText && inputEl) {
+      inputEl.value = failedText;
+      inputEl.focus();
+    }
+  }
+
+  async function submitText(rawText) {
+    const ok = await handleSendMessage(rawText, messagesEl, {
+      onStateChange: syncChatUI,
+      onError: showChatError,
+      showToast
+    });
+    if (ok && inputEl) {
+      inputEl.style.height = 'auto';
+      inputEl.focus();
+    }
+  }
 
   function mountEmptyState() {
     const emptyEl = createEmptyStateElement(character);
     emptyEl.querySelectorAll('[data-suggested-prompt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const prompt = btn.getAttribute('data-suggested-prompt') || '';
-        submitSimulatedMessage(prompt);
+        submitText(prompt);
       });
     });
     messagesEl.appendChild(emptyEl);
   }
 
-  function submitSimulatedMessage(rawText) {
-    const trimmed = typeof rawText === 'string' ? rawText.trim() : '';
-    if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) return;
-
-    const emptyStateEl = messagesEl.querySelector('.chat-empty');
-    if (emptyStateEl) {
-      emptyStateEl.remove();
-    }
-
-    const userMsg = { role: 'user', content: trimmed, timestamp: Date.now() };
-    currentMessages.push(userMsg);
-    appendSimulatedBubble(messagesEl, character, 'user', userMsg.content, userMsg.timestamp);
-
-    if (clearBtn) {
-      clearBtn.disabled = false;
-    }
-
-    const replyMsg = {
-      role: 'model',
-      content: buildSimulatedReply(character, trimmed),
-      timestamp: Date.now()
-    };
-    currentMessages.push(replyMsg);
-    appendSimulatedBubble(messagesEl, character, 'model', replyMsg.content, replyMsg.timestamp);
-
-    if (inputEl) {
-      inputEl.style.height = 'auto';
-      inputEl.focus();
-    }
-  }
-
-  if (currentMessages.length === 0) {
+  renderExistingMessages(messagesEl, { showToast });
+  if (!initialHasHistory) {
     mountEmptyState();
-  } else {
-    currentMessages.forEach((msg) => {
-      appendSimulatedBubble(messagesEl, character, msg.role, msg.content, msg.timestamp);
-    });
   }
 
   app.querySelectorAll('[data-select-character]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (isChatSending()) return;
       const nextId = btn.getAttribute('data-select-character');
-      if (!nextId || nextId === character.id) return;
-      activeCharacterId = nextId;
+      if (nextId === character.id) return;
+      setActiveCharacter(nextId);
       renderChat();
     });
   });
 
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
-      sessionMessages[character.id] = [];
-      showToast(`Conversación de ${character.name} limpiada`);
+      if (isChatSending()) return;
+      clearHistory(character.id);
+      showToast(`Historial de ${character.name} borrado`);
       renderChat();
     });
   }
@@ -457,7 +454,7 @@ export function renderChat() {
         const value = inputEl.value;
         if (value.trim()) {
           inputEl.value = '';
-          submitSimulatedMessage(value);
+          submitText(value);
         }
       }
     });
@@ -469,10 +466,11 @@ export function renderChat() {
       const value = inputEl.value;
       if (!value.trim()) return;
       inputEl.value = '';
-      submitSimulatedMessage(value);
+      submitText(value);
     });
   }
 }
+
 
 export function renderAbout() {
   const app = document.getElementById('app');
@@ -499,8 +497,8 @@ export function renderAbout() {
           desarrollada como Proyecto Integrador del Módulo 3 de <strong>Soy Henry</strong>.
         </p>
         <p>
-          En esta primera etapa se construyó la estructura visual completa, la galería de personajes
-          y una interacción simulada en pantalla antes de conectar el backend.
+          Permite conversar con distintos personajes ficticios manteniendo el contexto completo de la
+          sesión y resguardando la clave de API de Google Gemini en una Vercel Serverless Function.
         </p>
         <div class="about-credits">
           <h2>Créditos</h2>
@@ -525,7 +523,7 @@ export function renderAbout() {
 
       <article class="about-card">
         <h2>Personajes disponibles</h2>
-        <p>Cada tarjeta representa un personaje seleccionable desde la galería o el selector del chat.</p>
+        <p>Cada tarjeta cuenta con un system prompt diseñado en el servidor para respetar su voz y universo.</p>
         <div class="about-characters">
           ${charactersBioHtml}
         </div>
@@ -549,6 +547,7 @@ export function renderNotFound() {
 
 if (typeof document !== 'undefined' && document.getElementById('app')) {
   window.addEventListener('popstate', router);
+  initChat();
   setupLinkInterception();
   setupThemeToggle();
   setupNavMenu();
