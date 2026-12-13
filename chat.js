@@ -8,28 +8,6 @@ import {
   sanitizeMessages
 } from './utils.js';
 
-const MOCK_REPLIES = {
-  goku: [
-    '¡Hola! ¡Qué emocionante entrenar juntos! ¿Cuánto poder crees que podemos alcanzar hoy?',
-    '¡Genial! Eso suena tan increíble como enfrentar a Vegeta en la habitación del tiempo.',
-    '¡Vamos allá! Después de entrenar podríamos ir a comer un buen tazón de arroz y carne.'
-  ],
-  vegeta: [
-    'Hmph, más vale que no me hagas perder el tiempo, insecto. ¡Entrena con disciplina!',
-    'Nadie supera el orgullo de un Príncipe Saiyajin, ni siquiera Kakarotto.',
-    'Si quieres hacerte más fuerte, deja las excusas y soporta la gravedad aumentada.'
-  ],
-  naruto: [
-    '¡De veras! Nunca retrocedo en mi palabra, ¡ese es mi camino ninja!',
-    '¡Dattebayo! Con esfuerzo y mis clones de sombra superaremos cualquier misión de Konoha.',
-    '¿Sabes qué ayuda después de entrenar duro? ¡Un gran tazón de ramen en Ichiraku!'
-  ],
-  luffy: [
-    '¡Shishishi! ¡Eso suena a una gran aventura! ¿Tienes carne por ahí?',
-    '¡Yo seré el Rey de los Piratas y siempre protegeré a mis nakamas!',
-    'No me gustan los planes complicados, ¡subamos al Thousand Sunny y zarpemos!'
-  ]
-};
 
 let activeCharacterId = DEFAULT_CHARACTER_ID;
 let messages = [];
@@ -43,20 +21,6 @@ function getSafeStorage() {
   }
 }
 
-function generateMockReply(characterId, messagesToSend) {
-  const lastUserMessage = [...messagesToSend].reverse().find((msg) => msg.role === 'user');
-  const text = typeof lastUserMessage?.content === 'string' ? lastUserMessage.content.trim() : '';
-
-  if (text.toLowerCase() === '/error') {
-    const error = new Error('Error simulado de conexión con el servicio de IA.');
-    error.status = 503;
-    throw error;
-  }
-
-  const options = MOCK_REPLIES[characterId] || MOCK_REPLIES.goku;
-  const index = messagesToSend.length % options.length;
-  return options[index];
-}
 
 export function initChat() {
   const storage = getSafeStorage();
@@ -77,6 +41,7 @@ export function getMessages() {
 export function isChatSending() {
   return isSending;
 }
+
 
 export function setActiveCharacter(characterId) {
   const character = getCharacterById(characterId, { fallback: true });
@@ -103,6 +68,7 @@ export function loadHistoryFromStorage(characterId) {
   }
 }
 
+
 export function saveHistoryToStorage() {
   const storage = getSafeStorage();
   if (!storage) return;
@@ -112,7 +78,7 @@ export function saveHistoryToStorage() {
       JSON.stringify(sanitizeMessages(messages))
     );
   } catch {
-    // Ignorar errores de almacenamiento bloqueado
+     // Ignorar errores de almacenamiento bloqueado
   }
 }
 
@@ -149,6 +115,7 @@ async function copyTextToClipboard(text) {
   document.execCommand('copy');
   document.body.removeChild(helper);
 }
+
 
 export function appendMessageToDOM(role, content, container, timestamp, { showToast } = {}) {
   const normalizedRole = role === 'user' ? 'user' : 'model';
@@ -251,17 +218,33 @@ function hideTypingIndicator(el) {
   if (el) el.remove();
 }
 
-/**
- * Simula la llamada al backend devolviendo una respuesta local en personaje.
- */
+
 export async function sendToAI(
   messagesToSend,
-  { characterId = activeCharacterId, delayMs = 450 } = {}
+  { characterId = activeCharacterId, fetchImpl = globalThis.fetch } = {}
 ) {
-  await new Promise((resolve) => setTimeout(resolve, delayMs));
-  const reply = generateMockReply(characterId, messagesToSend);
-  return { reply };
+  const payload = {
+    messages: messagesToSend,
+    characterId
+  };
+
+  const response = await fetchImpl('/api/functions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const error = new Error(data?.error || `Error HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+
+  return data;
 }
+
 
 export async function handleSendMessage(
   text,
